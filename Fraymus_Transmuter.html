@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>FRAYMUS TRANSMUTER // GEN 184</title>
+    <style>
+        /* --- AESTHETIC: COMPILER CORE --- */
+        body { margin: 0; overflow: hidden; background: #080808; font-family: 'Consolas', monospace; color: #00FF00; display: flex; height: 100vh; }
+        
+        /* LAYOUT: SPLIT SCREEN */
+        #input-panel, #output-panel {
+            width: 300px; height: 100%; background: #050505; border-right: 1px solid #333;
+            display: flex; flex-direction: column; padding: 10px; box-sizing: border-box; z-index: 10;
+        }
+        #output-panel { border-right: none; border-left: 1px solid #333; }
+        
+        #sim-container { flex-grow: 1; position: relative; background: #000; overflow: hidden; }
+        
+        textarea {
+            flex-grow: 1; background: #111; border: 1px solid #333; color: #AAA; 
+            font-family: inherit; font-size: 11px; padding: 10px; resize: none; outline: none;
+        }
+        textarea:focus { border-color: #00FF00; color: #FFF; }
+        
+        .header { font-weight: bold; margin-bottom: 10px; color: #00FF00; letter-spacing: 2px; }
+        
+        /* CONTROLS */
+        #transmute-btn {
+            background: #004400; color: #00FF00; border: 1px solid #00FF00; padding: 15px; 
+            font-weight: bold; cursor: pointer; margin-top: 10px; text-transform: uppercase;
+            transition: 0.2s; letter-spacing: 2px;
+        }
+        #transmute-btn:hover { background: #00FF00; color: #000; box-shadow: 0 0 20px #00FF00; }
+
+        .action-row { display: flex; gap: 8px; margin-top: 8px; }
+        .sample-row {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px;
+        }
+        .mini-btn {
+            flex: 1; background: #001a00; color: #00FF00; border: 1px solid #008800;
+            padding: 8px; font-family: inherit; font-size: 10px; cursor: pointer;
+            text-transform: uppercase; letter-spacing: 1px;
+        }
+        .mini-btn:hover { border-color: #00FF00; box-shadow: 0 0 10px rgba(0,255,0,0.6); }
+        #quality-readout {
+            margin-top: 8px; min-height: 28px; color: #888; font-size: 10px;
+            border: 1px solid #222; background: #090909; padding: 6px; line-height: 1.35;
+        }
+        
+        /* HUD OVERLAY */
+        #hud {
+            position: absolute; top: 20px; left: 50%; transform: translateX(-50%);
+            text-align: center; pointer-events: none; width: 300px;
+        }
+        #progress-bar { width: 100%; height: 4px; background: #333; margin-top: 5px; }
+        #progress-fill { width: 0%; height: 100%; background: #00FF00; box-shadow: 0 0 10px #00FF00; transition: width 0.1s; }
+        
+        canvas { display: block; width: 100%; height: 100%; }
+    </style>
+</head>
+<body>
+
+    <div id="input-panel">
+        <div class="header">RAW SOURCE</div>
+        <textarea id="code-in" placeholder="// PASTE CODE HERE...
+function messy() {
+  var x=  1;
+console.log('test');
+}"></textarea>
+        <div class="sample-row">
+            <button class="mini-btn" onclick="loadSample('java')">JAVA SORT/FIND</button>
+            <button class="mini-btn" onclick="loadSample('javascript')">JS SORT/FIND</button>
+            <button class="mini-btn" onclick="loadSample('python')">PY SORT/FIND</button>
+            <button class="mini-btn" onclick="clearSource()">CLEAR</button>
+        </div>
+        <button id="transmute-btn" onclick="startEvolution()">TRANSMUTE</button>
+    </div>
+
+    <div id="sim-container">
+        <div id="hud">
+            <div style="font-size:12px; color:#888;">OPTIMIZATION PROGRESS</div>
+            <div id="progress-bar"><div id="progress-fill"></div></div>
+            <div id="status-text" style="font-size:10px; margin-top:5px; color:#00FF00;">SYSTEM IDLE</div>
+        </div>
+        <canvas id="simCanvas"></canvas>
+    </div>
+
+    <div id="output-panel">
+        <div class="header">EVOLVED CODE</div>
+        <textarea id="code-out" readonly placeholder="AWAITING TRANSMUTATION..."></textarea>
+        <div id="quality-readout">QUALITY: AWAITING SOURCE</div>
+        <div class="action-row">
+            <button class="mini-btn" onclick="validateCurrentOutput()">VERIFY</button>
+            <button class="mini-btn" onclick="downloadEvolvedCode()">SAVE CODE</button>
+        </div>
+    </div>
+
+<script>
+/**
+ * 🧬 FRAYMUS TRANSMUTER // GEN 184
+ * Visualizes code optimization as a particle physics simulation.
+ */
+
+const canvas = document.getElementById('simCanvas');
+const ctx = canvas.getContext('2d');
+let width, height;
+
+// --- STATE ---
+let packets = []; // Code chunks
+let agents = [];  // Optimizers
+let particles = []; // FX
+let evolution = 0;
+let isRunning = false;
+let sourceCode = "";
+let lastEvolvedCode = "";
+let lastDiagnostics = null;
+
+const SAMPLE_LIBRARY = {
+    java: `public class SortFindProbe{
+public static void bubbleSort(int[] data){
+for(int i=0;i<data.length;i++){
+for(int j=0;j<data.length-1;j++){
+if(data[j]>data[j+1]){
+int tmp=data[j];
+data[j]=data[j+1];
+data[j+1]=tmp;
+}
+}
+}
+}
+public static int find(int[] data,int target){
+for(int i=0;i<data.length;i++){
+if(data[i]==target){return i;}
+}
+return -1;
+}
+public static void main(String[] args){
+int[] data={5,2,9,1,7};
+bubbleSort(data);
+System.out.println("Found 7 at index: "+find(data,7));
+}
+}`,
+    javascript: `function bubbleSort(data){
+for(var i=0;i<data.length;i++){
+for(var j=0;j<data.length-1;j++){
+if(data[j]>data[j+1]){
+var tmp=data[j];data[j]=data[j+1];data[j+1]=tmp;
+}
+}
+}
+return data;
+}
+function findIndex(data,target){
+for(var i=0;i<data.length;i++){
+if(data[i]===target){return i;}
+}
+return -1;
+}
+console.log("Found 7 at index:", findIndex(bubbleSort([5,2,9,1,7]),7));`,
+    python: `def bubble_sort(data):
+    for i in range(len(data)):
+        for j in range(len(data)-1):
+            if data[j] > data[j+1]:
+                tmp = data[j]
+                data[j] = data[j+1]
+                data[j+1] = tmp
+    return data
+
+def find_index(data, target):
+    for index, value in enumerate(data):
+        if value == target:
+            return index
+    return -1
+
+print("Found 7 at index:", find_index(bubble_sort([5,2,9,1,7]), 7))`
+};
+
+// --- CLASSES ---
+
+class CodePacket {
+    constructor(text, x, y) {
+        this.text = text;
+        this.pos = { x: x, y: y };
+        this.vel = { x: (Math.random()-0.5)*2, y: (Math.random()-0.5)*2 };
+        this.integrity = 0; // 0 to 100 (Optimized)
+        this.color = "#555"; 
+    }
+    
+    update() {
+        this.pos.x += this.vel.x;
+        this.pos.y += this.vel.y;
+        
+        // Bounce
+        if(this.pos.x < 0 || this.pos.x > width) this.vel.x *= -1;
+        if(this.pos.y < 0 || this.pos.y > height) this.vel.y *= -1;
+        
+        // Color shift based on integrity
+        let g = Math.floor(this.integrity * 2.55);
+        this.color = `rgb(0, ${g}, ${255-g})`;
+    }
+    
+    draw() {
+        ctx.fillStyle = this.color;
+        ctx.font = "10px Consolas";
+        ctx.fillText(this.text, this.pos.x, this.pos.y);
+        
+        // Integrity Bar
+        ctx.fillStyle = "#333";
+        ctx.fillRect(this.pos.x, this.pos.y+4, 20, 2);
+        ctx.fillStyle = "#00FF00";
+        ctx.fillRect(this.pos.x, this.pos.y+4, 20*(this.integrity/100), 2);
+    }
+}
+
+class Agent {
+    constructor(type) {
+        this.type = type; // RED (Lint), GREEN (Opt), BLUE (Sec)
+        this.pos = { x: Math.random()*width, y: Math.random()*height };
+        this.vel = { x: (Math.random()-0.5)*4, y: (Math.random()-0.5)*4 };
+        this.radius = 5;
+    }
+    
+    getColor() {
+        if(this.type === 'LINT') return '#FF0000';
+        if(this.type === 'OPT') return '#00FF00';
+        if(this.type === 'SEC') return '#0088FF';
+    }
+    
+    update() {
+        this.pos.x += this.vel.x;
+        this.pos.y += this.vel.y;
+        
+        if(this.pos.x < 0 || this.pos.x > width) this.vel.x *= -1;
+        if(this.pos.y < 0 || this.pos.y > height) this.vel.y *= -1;
+        
+        // Hunt Packets
+        for(let p of packets) {
+            let d = Math.sqrt((p.pos.x-this.pos.x)**2 + (p.pos.y-this.pos.y)**2);
+            if(d < 30) {
+                // Seek
+                this.vel.x += (p.pos.x - this.pos.x) * 0.001;
+                this.vel.y += (p.pos.y - this.pos.y) * 0.001;
+                
+                // Collision
+                if(d < 10) {
+                    p.integrity += 0.5;
+                    evolution += 0.05;
+                    createSpark(this.pos.x, this.pos.y, this.getColor());
+                    // Bounce
+                    this.vel.x *= -1; this.vel.y *= -1;
+                }
+            }
+        }
+        
+        // Speed Limit
+        let s = Math.sqrt(this.vel.x**2 + this.vel.y**2);
+        if(s > 5) { this.vel.x*=0.9; this.vel.y*=0.9; }
+    }
+    
+    draw() {
+        ctx.beginPath();
+        ctx.fillStyle = this.getColor();
+        ctx.arc(this.pos.x, this.pos.y, this.radius, 0, Math.PI*2);
+        ctx.fill();
+        // Glow
+        ctx.shadowBlur = 10; ctx.shadowColor = this.getColor();
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+    }
+}
+
+function createSpark(x, y, col) {
+    particles.push({x, y, col, life: 20});
+}
+
+// --- SYSTEM ---
+
+function init() {
+    resize();
+    loop();
+}
+
+function startEvolution() {
+    sourceCode = document.getElementById('code-in').value;
+    if(!sourceCode.trim()) {
+        document.getElementById('status-text').innerText = "NO SOURCE PROVIDED";
+        document.getElementById('quality-readout').innerText = "QUALITY: WAITING FOR NON-EMPTY SOURCE";
+        return;
+    }
+    
+    // Reset
+    packets = [];
+    agents = [];
+    particles = [];
+    evolution = 0;
+    isRunning = true;
+    document.getElementById('code-out').value = "EVOLVING...";
+    document.getElementById('quality-readout').innerText = "QUALITY: EVOLUTION IN PROGRESS";
+    document.getElementById('status-text').innerText = "INGESTING LOGIC...";
+    document.getElementById('progress-fill').style.width = "0%";
+    
+    // 1. Atomize Code
+    const lines = sourceCode.split('\n');
+    lines.forEach((line, idx) => {
+        if(line.trim().length > 0) {
+            // Break line into tokens if long, or keep as chunk
+            let x = width/2 + (Math.random()-0.5)*100;
+            let y = height/2 + (Math.random()-0.5)*100;
+            packets.push(new CodePacket(line.trim().substring(0, 15), x, y));
+        }
+    });
+
+    if(packets.length === 0) {
+        packets.push(new CodePacket("blank-source", width/2, height/2));
+    }
+    
+    // 2. Spawn Swarm
+    for(let i=0; i<10; i++) agents.push(new Agent('LINT'));
+    for(let i=0; i<10; i++) agents.push(new Agent('OPT'));
+    for(let i=0; i<5; i++) agents.push(new Agent('SEC'));
+}
+
+function loadSample(kind) {
+    const sample = SAMPLE_LIBRARY[kind];
+    if(!sample) return;
+    document.getElementById('code-in').value = sample;
+    document.getElementById('code-out').value = "";
+    document.getElementById('quality-readout').style.color = "#888";
+    document.getElementById('quality-readout').innerText = `QUALITY: ${kind.toUpperCase()} SAMPLE LOADED`;
+    document.getElementById('status-text').innerText = `${kind.toUpperCase()} SAMPLE READY`;
+    document.getElementById('progress-fill').style.width = "0%";
+}
+
+function clearSource() {
+    document.getElementById('code-in').value = "";
+    document.getElementById('code-out').value = "";
+    document.getElementById('quality-readout').style.color = "#888";
+    document.getElementById('quality-readout').innerText = "QUALITY: AWAITING SOURCE";
+    document.getElementById('status-text').innerText = "SYSTEM IDLE";
+    document.getElementById('progress-fill').style.width = "0%";
+}
+
+function loop() {
+    // Clear
+    ctx.fillStyle = "rgba(0, 0, 0, 0.2)";
+    ctx.fillRect(0, 0, width, height);
+    
+    if(isRunning) {
+        // Update Logic
+        packets.forEach(p => { p.update(); p.draw(); });
+        agents.forEach(a => { a.update(); a.draw(); });
+        
+        // Particles
+        for(let i=particles.length-1; i>=0; i--) {
+            let p = particles[i];
+            ctx.fillStyle = p.col;
+            ctx.fillRect(p.x, p.y, 2, 2);
+            p.life--;
+            if(p.life<=0) particles.splice(i,1);
+        }
+        
+        // Check Progress
+        let totalInt = packets.reduce((acc, p) => acc + p.integrity, 0);
+        let maxInt = packets.length * 100;
+        let progress = maxInt ? Math.min(100, (totalInt / maxInt) * 100) : 100;
+        
+        document.getElementById('progress-fill').style.width = progress + "%";
+        
+        if(progress >= 100) {
+            completeEvolution();
+        }
+    }
+    
+    requestAnimationFrame(loop);
+}
+
+function completeEvolution() {
+    isRunning = false;
+    document.getElementById('status-text').innerText = "EVOLUTION COMPLETE";
+    document.getElementById('status-text').style.color = "#00FF00";
+
+    // 3. Reassemble with target-aware rules. Full SFA/HTML sources must remain
+    // deployable HTML documents; only raw JavaScript gets wrapped in strict mode.
+    let result = transmuteSource(sourceCode);
+    lastEvolvedCode = result.code;
+    lastDiagnostics = result.diagnostics;
+    document.getElementById('code-out').value = lastEvolvedCode;
+    renderQuality(result);
+    
+    // Explosion FX
+    for(let i=0; i<50; i++) createSpark(width/2, height/2, "#00FF00");
+}
+
+function transmuteSource(rawSource) {
+    const kind = detectSourceKind(rawSource);
+    const code = evolveSourceByKind(rawSource, kind);
+    return {
+        kind,
+        code,
+        diagnostics: validateTransmutation(code, kind)
+    };
+}
+
+function evolveSourceByKind(rawSource, kind) {
+    if(kind === "html") return evolveHtmlSource(rawSource);
+    if(kind === "javascript") return evolveJavaScriptSource(rawSource);
+    if(kind === "java") return evolveJavaSource(rawSource);
+    if(kind === "python") return evolvePythonSource(rawSource);
+    return evolveGenericCodeSource(rawSource, "PLAIN", "//");
+}
+
+function detectSourceKind(rawSource) {
+    const src = rawSource.trimStart();
+    if(/^<!doctype\s+html/i.test(src) || /<html[\s>]/i.test(src) || /<body[\s>]/i.test(src)) return "html";
+    if(/<script\b/i.test(src) && /<\/script>/i.test(src)) return "html";
+    if(/\bpublic\s+class\s+\w+/.test(src) || /\bclass\s+\w+\s*\{/.test(src) || /\bpublic\s+static\s+void\s+main\s*\(/.test(src) || /\bSystem\.out\.println\s*\(/.test(src)) return "java";
+    if(/^\s*def\s+\w+\s*\(/m.test(src) || /^\s*if\s+__name__\s*==\s*["']__main__["']\s*:/m.test(src) || /^\s*print\s*\(/m.test(src)) return "python";
+    if(/\bfunction\s+\w+\s*\(/.test(src) || /\b(?:const|let|var)\s+\w+\s*=/.test(src) || /\bconsole\.log\s*\(/.test(src) || /=>/.test(src)) return "javascript";
+    return "javascript";
+}
+
+function evolveHtmlSource(rawSource) {
+    let cleaned = stripAccidentalJsShell(rawSource)
+        .replace(/\r\n/g, "\n")
+        .split("\n")
+        .map(line => line.replace(/\s+$/g, ""))
+        .join("\n")
+        .trim();
+
+    if(!/^<!doctype\s+html/i.test(cleaned)) {
+        cleaned = "<!DOCTYPE html>\n" + cleaned;
+    }
+
+    const header = [
+        "<!-- [FRAYMUS GEN 184] OPTIMIZED BUILD",
+        "     SAFETY: STRUCTURAL HTML CHECKED",
+        "     LOGIC: TARGET-AWARE SFA TRANSMUTATION -->",
+        ""
+    ].join("\n");
+
+    return cleaned.replace(/^(\s*<!doctype\s+html[^>]*>\s*)/i, "$1\n" + header);
+}
+
+function evolveJavaScriptSource(rawSource) {
+    const cleanCode = normalizeCodeSource(rawSource)
+        .replace(/\r\n/g, "\n")
+        .split("\n")
+        .map(line => line.trim())
+        .filter(line => line !== "")
+        .map(line => "  " + line)
+        .join("\n");
+
+    return [
+        "// [FRAYMUS GEN 184] OPTIMIZED BUILD",
+        "// SAFETY: JS STRUCTURE CHECKED",
+        "// LOGIC: CONDENSED",
+        ...detectOptimizationNotes(rawSource, "javascript").map(note => `// OPT: ${note}`),
+        "",
+        "(function() {",
+        "  'use strict';",
+        cleanCode,
+        "})();"
+    ].join("\n");
+}
+
+function evolveJavaSource(rawSource) {
+    return evolveGenericCodeSource(rawSource, "JAVA", "//");
+}
+
+function evolvePythonSource(rawSource) {
+    return evolveGenericCodeSource(rawSource, "PYTHON", "#");
+}
+
+function evolveGenericCodeSource(rawSource, label, commentPrefix) {
+    const kind = label.toLowerCase();
+    const cleanCode = normalizeCodeSource(rawSource).trim();
+
+    return [
+        `${commentPrefix} [FRAYMUS GEN 184] OPTIMIZED BUILD`,
+        `${commentPrefix} SAFETY: ${label} STRUCTURE PRESERVED`,
+        `${commentPrefix} LOGIC: CONDENSED`,
+        ...detectOptimizationNotes(rawSource, kind).map(note => `${commentPrefix} OPT: ${note}`),
+        "",
+        cleanCode
+    ].join("\n");
+}
+
+function normalizeCodeSource(rawSource) {
+    return rawSource
+        .replace(/\r\n/g, "\n")
+        .replace(/\t/g, "    ")
+        .split("\n")
+        .map(line => line.replace(/\s+$/g, ""))
+        .join("\n")
+        .replace(/\n{3,}/g, "\n\n")
+        .replace(/\bfor\s*\(/g, "for (")
+        .replace(/\bif\s*\(/g, "if (")
+        .replace(/\bwhile\s*\(/g, "while (")
+        .replace(/\)\s*\{/g, ") {")
+        .replace(/\}\s*else\s*\{/g, "} else {")
+        .replace(/,(\S)/g, ", $1")
+        .replace(/;(?!\n)/g, ";\n");
+}
+
+function detectOptimizationNotes(rawSource, kind) {
+    const src = rawSource.toLowerCase();
+    const notes = [];
+    if(src.includes("bubblesort") || src.includes("bubble_sort")) {
+        notes.push("detected bubble sort; correctness preserved, future pass can replace with library sort when mutation policy allows");
+    }
+    if(/for\s*\([^)]*<[^)]*\.length/i.test(rawSource) || /for\s+\w+,\s*\w+\s+in\s+enumerate/i.test(rawSource)) {
+        notes.push("detected linear scan/find pattern");
+    }
+    if(kind === "javascript" && /\bvar\b/.test(rawSource)) {
+        notes.push("legacy var declarations detected; preserved inside strict wrapper for scope safety");
+    }
+    if(kind === "java" && /public\s+static\s+void\s+main/.test(rawSource)) {
+        notes.push("detected runnable Java entry point");
+    }
+    if(kind === "python" && /print\s*\(/.test(rawSource)) {
+        notes.push("detected runnable Python console probe");
+    }
+    return notes.length ? notes : ["structure normalized without semantic rewrite"];
+}
+
+function stripAccidentalJsShell(rawSource) {
+    let text = rawSource.trim();
+    const doctypeIndex = text.search(/<!doctype\s+html/i);
+    if(doctypeIndex <= 0) return text;
+
+    const prefix = text.slice(0, doctypeIndex);
+    const looksLikeJsWrapper = /\/\/\s*\[FRAYMUS/i.test(prefix) || /\(function\s*\(\)\s*\{/i.test(prefix) || /['"]use strict['"]/i.test(prefix);
+    if(!looksLikeJsWrapper) return text;
+
+    return text
+        .slice(doctypeIndex)
+        .replace(/\n\s*\}\)\(\);\s*$/g, "")
+        .trim();
+}
+
+function validateTransmutation(code, kind) {
+    const checks = [];
+
+    if(kind === "html") {
+        const trimmed = code.trimStart();
+        checks.push({ name: "DOCTYPE FIRST", pass: /^<!doctype\s+html/i.test(trimmed) });
+        checks.push({ name: "NO JS SHELL", pass: !/^\s*(?:\/\/|\(function|['"]use strict)/i.test(trimmed) });
+
+        const scriptBodies = extractScriptBodies(code);
+        const doctypeInsideScript = scriptBodies.some(script => /<!doctype\s+html/i.test(script));
+        checks.push({ name: "DOCTYPE OUTSIDE SCRIPT", pass: !doctypeInsideScript });
+
+        const missingHandlers = findMissingInlineHandlers(code, scriptBodies.join("\n"));
+        checks.push({
+            name: "BUTTON HANDLERS",
+            pass: missingHandlers.length === 0,
+            detail: missingHandlers.length ? missingHandlers.slice(0, 5).join(", ") : "all wired"
+        });
+    } else {
+        if(kind === "java") {
+            checks.push({ name: "JAVA TARGET", pass: /\b(?:public\s+class|class|System\.out\.println|public\s+static\s+void\s+main)\b/.test(code) });
+            checks.push({ name: "NO JS SHELL", pass: !/\(function\s*\(\)|['"]use strict['"]/.test(code) });
+            checks.push({ name: "BRACE BALANCE", pass: braceBalance(code) === 0, detail: "balance=" + braceBalance(code) });
+            return { pass: checks.every(check => check.pass), checks };
+        }
+
+        if(kind === "python") {
+            checks.push({ name: "PYTHON TARGET", pass: /^\s*(?:def\s+\w+\s*\(|print\s*\(|if\s+__name__)/m.test(code) });
+            checks.push({ name: "NO JS SHELL", pass: !/\(function\s*\(\)|['"]use strict['"]/.test(code) });
+            checks.push({ name: "COLON BLOCKS", pass: !/^\s*(?:def|if|for|while|class)\b(?!.*:\s*$)/m.test(code) });
+            return { pass: checks.every(check => check.pass), checks };
+        }
+
+        try {
+            new Function(code);
+            checks.push({ name: "JS PARSES", pass: true });
+        } catch(err) {
+            checks.push({ name: "JS PARSES", pass: false, detail: err.message });
+        }
+    }
+
+    return {
+        pass: checks.every(check => check.pass),
+        checks
+    };
+}
+
+function braceBalance(code) {
+    let balance = 0;
+    for(const ch of code) {
+        if(ch === "{") balance++;
+        if(ch === "}") balance--;
+    }
+    return balance;
+}
+
+function extractScriptBodies(html) {
+    const bodies = [];
+    const regex = /<script\b[^>]*>([\s\S]*?)<\/script>/gi;
+    let match;
+    while((match = regex.exec(html)) !== null) bodies.push(match[1]);
+    return bodies;
+}
+
+function findMissingInlineHandlers(html, scriptText) {
+    const missing = [];
+    const seen = new Set();
+    const regex = /onclick="([^"]+)"/gi;
+    let match;
+    while((match = regex.exec(html)) !== null) {
+        const fn = (match[1].match(/^\s*([A-Za-z_$][\w$]*)\s*\(/) || [])[1];
+        if(!fn || seen.has(fn)) continue;
+        seen.add(fn);
+
+        const safeName = fn.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const patterns = [
+            new RegExp("\\bfunction\\s+" + safeName + "\\s*\\("),
+            new RegExp("\\b(?:const|let|var)\\s+" + safeName + "\\s*="),
+            new RegExp("\\bwindow\\s*\\.\\s*" + safeName + "\\s*="),
+            new RegExp("\\b" + safeName + "\\s*=\\s*(?:async\\s*)?function\\b")
+        ];
+        if(!patterns.some(pattern => pattern.test(scriptText))) missing.push(fn);
+    }
+    return missing;
+}
+
+function renderQuality(result) {
+    const readout = document.getElementById('quality-readout');
+    const passed = result.diagnostics.checks.filter(check => check.pass).length;
+    const total = result.diagnostics.checks.length;
+    const failed = result.diagnostics.checks
+        .filter(check => !check.pass)
+        .map(check => check.detail ? `${check.name}: ${check.detail}` : check.name);
+
+    readout.style.color = result.diagnostics.pass ? "#00FF00" : "#FF3333";
+    readout.innerText = result.diagnostics.pass
+        ? `QUALITY: PASS (${result.kind.toUpperCase()} | ${passed}/${total})`
+        : `QUALITY: FAIL (${result.kind.toUpperCase()} | ${passed}/${total})\n${failed.join(" | ")}`;
+}
+
+function validateCurrentOutput() {
+    const code = document.getElementById('code-out').value;
+    if(!code || code === "EVOLVING...") {
+        document.getElementById('quality-readout').innerText = "QUALITY: NO EVOLVED OUTPUT TO VERIFY";
+        return;
+    }
+    const kind = detectSourceKind(code);
+    const result = { kind, code, diagnostics: validateTransmutation(code, kind) };
+    lastEvolvedCode = code;
+    lastDiagnostics = result.diagnostics;
+    renderQuality(result);
+}
+
+function downloadEvolvedCode() {
+    const code = document.getElementById('code-out').value;
+    if(!code || code === "EVOLVING...") {
+        document.getElementById('quality-readout').innerText = "QUALITY: NO EVOLVED OUTPUT TO SAVE";
+        return;
+    }
+    const kind = detectSourceKind(code);
+    const extensions = { html: "html", javascript: "js", java: "java", python: "py" };
+    const filename = `fraymus_evolved_gen184.${extensions[kind] || "txt"}`;
+    const mimeTypes = { html: "text/html", javascript: "text/javascript", java: "text/x-java-source", python: "text/x-python" };
+    const blob = new Blob([code], { type: mimeTypes[kind] || "text/plain" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+}
+
+function resize() {
+    width = document.getElementById('sim-container').clientWidth;
+    height = document.getElementById('sim-container').clientHeight;
+    canvas.width = width;
+    canvas.height = height;
+}
+window.addEventListener('resize', resize);
+
+init();
+
+</script>
+</body>
+</html>

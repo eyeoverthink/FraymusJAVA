@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>FRAYMUS PHI XOR PROBE SFA</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#030604;color:#9cffb1;font-family:Consolas,monospace}
+canvas{display:block;width:100vw;height:100vh}
+#hud{position:fixed;top:16px;left:16px;width:330px;background:rgba(0,18,9,.82);border:1px solid #17ff65;padding:14px;box-shadow:0 0 28px rgba(23,255,101,.18)}
+h1{font-size:15px;margin:0 0 8px;letter-spacing:3px;color:#33ff88}
+.row{display:flex;justify-content:space-between;font-size:11px;border-bottom:1px dotted rgba(23,255,101,.25);padding:3px 0}
+button{margin:8px 6px 0 0;background:#031b0b;border:1px solid #17ff65;color:#9cffb1;padding:8px 10px;font-family:inherit;cursor:pointer}
+button:hover{background:#17ff65;color:#001706}
+#note{margin-top:8px;color:#6fcf86;font-size:10px;line-height:1.35}
+</style>
+</head>
+<body>
+<canvas id="world"></canvas>
+<section id="hud">
+  <h1>FRAYMUS PHI XOR PROBE</h1>
+  <div class="row"><span>Tick</span><b id="tick">0</b></div>
+  <div class="row"><span>Population</span><b id="pop">0</b></div>
+  <div class="row"><span>Best Fitness</span><b id="best">0.00</b></div>
+  <div class="row"><span>Avg Generation</span><b id="avgGen">0.00</b></div>
+  <div class="row"><span>XOR Resonance</span><b id="xor">0.00</b></div>
+  <div class="row"><span>Archive Records</span><b id="archive">0</b></div>
+  <button onclick="runBurst()">RUN 500</button>
+  <button onclick="meteor()">METEOR</button>
+  <button onclick="seedFromArchive()">RESPAWN RECORDS</button>
+  <button onclick="clearArchive()">CLEAR MEMORY</button>
+  <div id="note">Projection target: after repeated saves/reloads, resurrected organisms should begin with higher fitness, higher average generation, and tighter XOR resonance.</div>
+</section>
+<script>
+const PHI=1.618033988749895, KEY="fraymus.phiXorProbe.records.v1";
+const canvas=document.getElementById("world"), ctx=canvas.getContext("2d");
+let W=0,H=0,tick=0,orgs=[],food=[],records=loadArchive(),bestFitness=0;
+function resize(){W=canvas.width=innerWidth;H=canvas.height=innerHeight}
+addEventListener("resize",resize); resize();
+function rand(a,b){return a+Math.random()*(b-a)}
+function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
+function loadArchive(){try{return JSON.parse(localStorage.getItem(KEY)||"[]")}catch(e){return[]}}
+function saveArchive(){localStorage.setItem(KEY,JSON.stringify(records.slice(0,64)))}
+function baseGenome(){return{speed:rand(.8,2.4),sense:rand(45,130),size:rand(2.5,5.5),xorBias:rand(.2,.8),mut:rand(.035,.09),hue:rand(95,175)}}
+function mutate(g){let m=g.mut/PHI;return{
+ speed:clamp(g.speed+rand(-m,m),.35,4.5), sense:clamp(g.sense+rand(-m*80,m*80),20,230),
+ size:clamp(g.size+rand(-m*3,m*3),1.5,9), xorBias:clamp(g.xorBias+rand(-m,m),0,1),
+ mut:clamp(g.mut+rand(-.01,.01)/PHI,.01,.16), hue:(g.hue+rand(-18,18)+360)%360}}
+function spawn(genome,x,y,gen,lineage){orgs.push({x:x??rand(0,W),y:y??rand(0,H),vx:rand(-1,1),vy:rand(-1,1),g:genome||baseGenome(),gen:gen||1,lineage:lineage||crypto.randomUUID(),energy:120,age:0,eaten:0,lastXor:0,trail:[]})}
+function seedWorld(){orgs=[];food=[];if(records.length)seedFromArchive();else for(let i=0;i<18;i++)spawn();for(let i=0;i<90;i++)addFood()}
+function addFood(){if(food.length<360)food.push({x:rand(0,W),y:rand(0,H),p:rand(0,Math.PI*2)})}
+function nearestFood(o){let hit=null,d2=Infinity;for(const f of food){let dx=f.x-o.x,dy=f.y-o.y,q=dx*dx+dy*dy;if(q<d2){d2=q;hit=f}}return hit?{f:hit,d:Math.sqrt(d2)||1,dx:hit.x-o.x,dy:hit.y-o.y}:null}
+function xorBrain(o,n){if(!n)return{x:rand(-1,1),y:rand(-1,1),r:0};let ax=n.dx>0,bx=o.vx>0,ay=n.dy>0,by=o.vy>0;let xr=(ax!==bx)?1:-1,yr=(ay!==by)?1:-1;let seek={x:n.dx/n.d,y:n.dy/n.d};let mix=o.g.xorBias;return{x:seek.x*(1-mix)+xr*mix,y:seek.y*(1-mix)+yr*mix,r:(Math.abs(xr*seek.x)+Math.abs(yr*seek.y))/2}}
+function fitness(o){return o.eaten*12+o.age*.035+o.gen*PHI+o.lastXor*18-Math.abs(128-o.energy)*.025}
+function archive(o,why){let fit=fitness(o);bestFitness=Math.max(bestFitness,fit);records.push({why,tick,fit,gen:o.gen,eaten:o.eaten,xor:o.lastXor,genome:o.g,lineage:o.lineage});records.sort((a,b)=>b.fit-a.fit);records=records.slice(0,64);saveArchive()}
+function stepOrg(o,i){o.age++;let n=nearestFood(o),b=xorBrain(o,n);o.lastXor=o.lastXor*.92+b.r*.08;o.vx=(o.vx+b.x*.14)/PHI;o.vy=(o.vy+b.y*.14)/PHI;let s=Math.hypot(o.vx,o.vy)||1;o.vx=o.vx/s*o.g.speed;o.vy=o.vy/s*o.g.speed;o.x=(o.x+o.vx+W)%W;o.y=(o.y+o.vy+H)%H;o.energy-=.018*o.g.speed*o.g.size+o.g.sense*.00014;o.trail.push([o.x,o.y]);if(o.trail.length>10+o.gen/PHI)o.trail.shift();
+ if(n&&n.d<o.g.size+6){o.energy+=42;o.eaten++;food.splice(food.indexOf(n.f),1);if(o.energy>210&&orgs.length<180){o.energy-=82;let child=mutate(o.g);spawn(child,o.x+rand(-8,8),o.y+rand(-8,8),o.gen+1,o.lineage);archive(o,"reproduced")}}
+ if(o.energy<=0||o.age>2400){archive(o,"retired");orgs.splice(i,1)}}
+function drawOrg(o){ctx.strokeStyle=`hsla(${o.g.hue},100%,62%,.32)`;ctx.beginPath();for(let i=0;i<o.trail.length;i++){let p=o.trail[i];if(i)ctx.lineTo(p[0],p[1]);else ctx.moveTo(p[0],p[1])}ctx.stroke();ctx.strokeStyle=`hsla(${o.g.hue},100%,60%,${.06+o.lastXor*.12})`;ctx.beginPath();ctx.arc(o.x,o.y,o.g.sense*.28,0,Math.PI*2);ctx.stroke();ctx.fillStyle=`hsl(${o.g.hue},100%,${48+o.lastXor*28}%)`;ctx.beginPath();ctx.arc(o.x,o.y,o.g.size,0,Math.PI*2);ctx.fill()}
+function loop(){tick++;ctx.fillStyle="rgba(3,6,4,.22)";ctx.fillRect(0,0,W,H);if(Math.random()<.11*PHI)addFood();for(const f of food){ctx.fillStyle=`rgba(255,230,120,${.35+.25*Math.sin(tick*.05+f.p)})`;ctx.fillRect(f.x,f.y,2,2)}for(let i=orgs.length-1;i>=0;i--)stepOrg(orgs[i],i);for(const o of orgs)drawOrg(o);if(orgs.length<5)seedFromArchive();renderHud();requestAnimationFrame(loop)}
+function renderHud(){let avg=orgs.reduce((a,o)=>a+o.gen,0)/(orgs.length||1),xr=orgs.reduce((a,o)=>a+o.lastXor,0)/(orgs.length||1);document.getElementById("tick").textContent=tick;document.getElementById("pop").textContent=orgs.length;document.getElementById("best").textContent=bestFitness.toFixed(2);document.getElementById("avgGen").textContent=avg.toFixed(2);document.getElementById("xor").textContent=xr.toFixed(3);document.getElementById("archive").textContent=records.length}
+function runBurst(){for(let i=0;i<500;i++){if(Math.random()<.11*PHI)addFood();for(let j=orgs.length-1;j>=0;j--)stepOrg(orgs[j],j)}renderHud()}
+function meteor(){for(let i=orgs.length-1;i>=0;i--)if(Math.random()<.72){archive(orgs[i],"meteor");orgs.splice(i,1)}}
+function seedFromArchive(){let top=records.slice(0,10);if(!top.length){for(let i=0;i<18;i++)spawn();return}for(const r of top)spawn(mutate(r.genome),rand(W*.25,W*.75),rand(H*.25,H*.75),(r.gen||1)+1,r.lineage)}
+function clearArchive(){records=[];saveArchive();bestFitness=0;seedWorld()}
+seedWorld();loop();
+</script>
+</body>
+</html>
